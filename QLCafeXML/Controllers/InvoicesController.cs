@@ -21,7 +21,7 @@ public class InvoicesController(SqlCafeService sql, InvoiceService invoices, ILo
         ViewBag.Employees = sql.List("NhanVien");
         var dt = sql.List("HoaDon", q, status);
         foreach (System.Data.DataRow row in dt.Select())
-        if ((from.HasValue && (DateTime)row["NgayLap"] < from.Value.Date) || (to.HasValue && (DateTime)row["NgayLap"] >= to.Value.Date.AddDays(1)))
+        if ((from.HasValue && ((DateTime)row["NgayLap"]).Date < from.Value.Date) || (to.HasValue && ((DateTime)row["NgayLap"]).Date > to.Value.Date))
             dt.Rows.Remove(row);
         return View(dt);
     }
@@ -67,7 +67,13 @@ public class InvoicesController(SqlCafeService sql, InvoiceService invoices, ILo
     }
     [HttpPost, ValidateAntiForgeryToken] public IActionResult Line(string id, string maMon, int soLuong, bool add = false) => Perform(() => invoices.SetLine(id, maMon, soLuong, add), id);
     [HttpPost, ValidateAntiForgeryToken] public IActionResult RemoveLine(string id, string maMon) => Perform(() => invoices.RemoveLine(id, maMon), id);
-    [HttpPost, ValidateAntiForgeryToken] public IActionResult Finish(string id, bool cancel = false, string method = "Tiền mặt", decimal? cash = null) => Perform(() => invoices.Finish(id, cancel, method, cash), id);
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult Finish(string id, bool cancel = false, string method = "Tiền mặt", decimal? cash = null) => Perform(() =>
+    {
+        if (!cancel && method == "Tiền mặt" && !cash.HasValue)
+            throw new QLCafeXML.Models.CafeException("Vui lòng nhập tiền khách đưa.");
+        invoices.Finish(id, cancel, method, cash);
+    }, id);
     [HttpPost, ValidateAntiForgeryToken] public IActionResult Header(string id, string maBan, string maNV) => Perform(() => invoices.ChangeHeader(id, maBan, maNV), id);
     [Authorize(Roles = "Admin"), HttpPost, ValidateAntiForgeryToken] public IActionResult Delete(string id) => Perform(() => invoices.Delete(id));
     public IActionResult Tables()

@@ -187,6 +187,7 @@ function updateChange() {
     const total = Number(cashInput.dataset.total) || 0;
     const transfer = paymentMethod?.value === 'Chuyển khoản';
     cashInput.disabled = transfer;
+    cashInput.required = !transfer;
     output.classList.toggle('is-short', !transfer && cash < total);
     output.textContent = transfer ? 'Xác nhận đã nhận chuyển khoản trước khi hoàn tất.'
         : cash >= total ? 'Tiền thừa: ' + (cash - total).toLocaleString('vi-VN') + ' đ'
