@@ -8,6 +8,10 @@ Kết nối SQL được giữ trong **QLCafeXML/appsettings.Local.json**, khôn
 
 Chi tiết chức năng, migration, bản sao lưu và kiểm thử: [docs/NangCapV2.md](docs/NangCapV2.md).
 
+Làm việc nhóm trên GitHub: [hướng dẫn clone, nhánh cá nhân và Pull Request](docs/HuongDanGitNhom.md).
+
+Kết quả mới ngày 17/12/2026: **162 ca phân biệt đều đạt** (66 XML, 44 MVC fixture, 52 SQL thật); bộ SQL đạt ở cả Debug và Release. [Chi tiết fixture Admin](docs/KiemThuFixtureAdmin_20261217.md). [Hướng dẫn ôn bảo vệ](docs/HuongDanBaoVe.md).
+
 Kết quả kiểm thử trên IIS Express ngày 09/12/2026: [110 ca tự động và 46 bước thực tế](docs/KiemThuToanDien_20261209.md).
 
 ```powershell

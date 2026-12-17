@@ -56,6 +56,64 @@ void Execute(string text)
 {
     using var connection = sql.Connect(); using var command = new SqlCommand(text, connection); command.ExecuteNonQuery();
 }
+DataTable AccountFixtureSnapshot()
+{
+    using var connection = sql.Connect();
+    using var command = new SqlCommand("SELECT TenDangNhap,Quyen,Khoa,MaNV,SecurityStamp FROM TaiKhoan ORDER BY TenDangNhap", connection);
+    using var adapter = new SqlDataAdapter(command);
+    var result = new DataTable("AccountFixture");
+    adapter.Fill(result);
+    return result;
+}
+void WithAdminFixture(bool onlyAdmin, Action action)
+{
+    // Chỉ sắp xếp dữ liệu trên database thử, không phụ thuộc số Admin trong SQL mẫu.
+    using var connection = sql.Connect();
+    Assert(connection.Database == testDatabase && connection.Database != originalSettings.InitialCatalog, "Fixture phải dùng database kiểm thử riêng.");
+    var before = AccountFixtureSnapshot();
+    Assert(before.AsEnumerable().Any(row => row.Field<string>("TenDangNhap") == "admin" && row.Field<string>("Quyen") == "Admin" && !row.Field<bool>("Khoa")), "Fixture cần tài khoản admin đang hoạt động.");
+    var peer = "fixture_" + Guid.NewGuid().ToString("N");
+    try
+    {
+        if (onlyAdmin)
+        {
+            using var arrange = new SqlCommand("UPDATE TaiKhoan SET Khoa=1 WHERE Quyen=N'Admin' AND TenDangNhap<>N'admin'", connection);
+            arrange.ExecuteNonQuery();
+            Assert((int)Scalar("SELECT COUNT(*) FROM TaiKhoan WHERE Quyen=N'Admin' AND Khoa=0") == 1);
+        }
+        else
+        {
+            new AccountSecurityService(sql).Save("admin", peer, "Admin", false, null, "FixtureAdmin123", true);
+            Assert((int)Scalar("SELECT COUNT(*) FROM TaiKhoan WHERE Quyen=N'Admin' AND Khoa=0") >= 2);
+        }
+        action();
+    }
+    finally
+    {
+        // Phục hồi cả stamp và liên kết nhân viên, kể cả khi assertion thất bại.
+        using var transaction = connection.BeginTransaction();
+        foreach (DataRow row in before.Rows)
+        {
+            using var restore = new SqlCommand("UPDATE TaiKhoan SET Quyen=@role,Khoa=@locked,MaNV=@employee,SecurityStamp=@stamp WHERE TenDangNhap=@user", connection, transaction);
+            restore.Parameters.Add("@user", SqlDbType.NVarChar, 50).Value = row["TenDangNhap"];
+            restore.Parameters.Add("@role", SqlDbType.NVarChar, 20).Value = row["Quyen"];
+            restore.Parameters.Add("@locked", SqlDbType.Bit).Value = row["Khoa"];
+            restore.Parameters.Add("@employee", SqlDbType.NVarChar, 10).Value = row["MaNV"];
+            restore.Parameters.Add("@stamp", SqlDbType.UniqueIdentifier).Value = row["SecurityStamp"];
+            Assert(restore.ExecuteNonQuery() == 1, "Không phục hồi được tài khoản fixture.");
+        }
+        using var removePeer = new SqlCommand("DELETE FROM TaiKhoan WHERE TenDangNhap=@user", connection, transaction);
+        removePeer.Parameters.Add("@user", SqlDbType.NVarChar, 50).Value = peer;
+        removePeer.ExecuteNonQuery();
+        transaction.Commit();
+    }
+}
+void RejectLastAdmin(Action action)
+{
+    try { action(); }
+    catch (CafeException exception) when (exception.Message.Contains("ít nhất một quản trị viên", StringComparison.Ordinal)) { return; }
+    throw new Exception("Thao tác phải bị từ chối vì đây là quản trị viên cuối cùng.");
+}
 
 try
 {
@@ -85,8 +143,44 @@ try
     var accounts = new AccountSecurityService(sql);
     Check("Đăng nhập admin giữ mật khẩu cũ", () => Assert(accounts.Authenticate("admin", "12345")?.Role == "Admin"));
     Check("Mật khẩu sai và SQL injection bị từ chối", () => Assert(accounts.Authenticate("admin", "sai") == null && accounts.Authenticate("admin' OR 1=1--", "12345") == null));
-    Check("Không được khóa quản trị viên cuối", () => Reject(() => accounts.Save("admin", "admin", "Admin", true, null, null, false)));
-    Check("Không được hạ quyền quản trị viên cuối", () => Reject(() => accounts.Save("admin", "admin", "NhanVien", false, null, null, false)));
+    string AccountFixtureXml()
+    {
+        using var writer = new StringWriter();
+        AccountFixtureSnapshot().WriteXml(writer);
+        return writer.ToString();
+    }
+    var accountFixtureXml = AccountFixtureXml();
+    Check("Không được khóa quản trị viên cuối", () => WithAdminFixture(true, () => RejectLastAdmin(() => accounts.Save("admin", "admin", "Admin", true, null, null, false))));
+    Check("Không được hạ quyền quản trị viên cuối", () => WithAdminFixture(true, () => RejectLastAdmin(() => accounts.Save("admin", "admin", "NhanVien", false, null, null, false))));
+    Check("Có quản trị viên khác thì được khóa admin", () => WithAdminFixture(false, () =>
+    {
+        var identity = accounts.Authenticate("admin", "12345")!;
+        accounts.Save("admin", "admin", "Admin", true, null, null, false);
+        Assert(accounts.Authenticate("admin", "12345") == null && !accounts.IsCurrent(identity.User, identity.Stamp, identity.Role));
+        Assert((int)Scalar("SELECT COUNT(*) FROM TaiKhoan WHERE Quyen=N'Admin' AND Khoa=0") >= 1);
+    }));
+    Check("Có quản trị viên khác thì được hạ quyền admin", () => WithAdminFixture(false, () =>
+    {
+        var identity = accounts.Authenticate("admin", "12345")!;
+        accounts.Save("admin", "admin", "NhanVien", false, null, null, false);
+        Assert(accounts.Authenticate("admin", "12345")?.Role == "NhanVien" && !accounts.IsCurrent(identity.User, identity.Stamp, identity.Role));
+        Assert((int)Scalar("SELECT COUNT(*) FROM TaiKhoan WHERE Quyen=N'Admin' AND Khoa=0") >= 1);
+    }));
+    Check("Fixture phục hồi tài khoản trước các ca HTTP", () => Assert(AccountFixtureXml() == accountFixtureXml));
+    Check("Fixture phục hồi cả khi kiểm tra phát sinh lỗi", () =>
+    {
+        var interrupted = false;
+        try
+        {
+            WithAdminFixture(false, () =>
+            {
+                accounts.Save("admin", "admin", "Admin", true, null, null, false);
+                throw new InvalidOperationException("fixture-probe");
+            });
+        }
+        catch (InvalidOperationException exception) when (exception.Message == "fixture-probe") { interrupted = true; }
+        Assert(interrupted && AccountFixtureXml() == accountFixtureXml);
+    });
     Check("Mật khẩu mới phải đủ mạnh", () => Reject(() => accounts.Save("admin", "stafftest", "NhanVien", false, "NV001", "12345", true)));
     Check("Tạo tài khoản và liên kết nhân viên", () => { accounts.Save("admin", "stafftest", "NhanVien", false, "NV001", "Nhanvien123", true); Assert(accounts.Authenticate("stafftest", "Nhanvien123")?.Employee == "NV001"); });
     Check("Khóa tài khoản thu hồi phiên cũ", () =>
@@ -149,7 +243,8 @@ try
     Check("Phân trang SQL có tổng chính xác", () => { var first = sql.ListPage("Mon", null, null, null, null, null, "price-up", 1, 12); var second = sql.ListPage("Mon", null, null, null, null, null, "price-up", 2, 12); Assert(first.Total == 15 && first.Table.Rows.Count == 12 && second.Table.Rows.Count == 3); });
 
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = project, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-    start.ArgumentList.Add(Path.Combine(project, "bin/Debug/net10.0/QLCafeXML.dll"));
+    var buildOutput = new DirectoryInfo(AppContext.BaseDirectory);
+    start.ArgumentList.Add(Path.Combine(project, "bin", buildOutput.Parent!.Name, buildOutput.Name, "QLCafeXML.dll"));
     start.ArgumentList.Add("--urls"); start.ArgumentList.Add("http://127.0.0.1:5097");
     start.Environment["ConnectionStrings__QLCAFE"] = testSettings.ConnectionString;
     start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
