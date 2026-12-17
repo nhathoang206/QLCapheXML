@@ -21,7 +21,7 @@ public class InvoicesController(SqlCafeService sql, InvoiceService invoices, ILo
         ViewBag.Employees = sql.List("NhanVien");
         var dt = sql.List("HoaDon", q, status);
         foreach (System.Data.DataRow row in dt.Select())
-        if ((from.HasValue && (DateTime)row["NgayLap"] < from.Value.Date) || (to.HasValue && (DateTime)row["NgayLap"] >= to.Value.Date.AddDays(1)))
+        if ((from.HasValue && ((DateTime)row["NgayLap"]).Date < from.Value.Date) || (to.HasValue && ((DateTime)row["NgayLap"]).Date > to.Value.Date))
             dt.Rows.Remove(row);
         return View(dt);
     }

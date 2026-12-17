@@ -39,7 +39,9 @@ Kiểm tra riêng luồng phục vụ và giao diện của Hoàng trên Windows
 dotnet run --project tools/ServingFlowVerification
 ```
 
-Công cụ tạo database `QLCafe_HoangVerify_<GUID>`, chạy hóa đơn **65.000đ → nhận 100.000đ → thừa 35.000đ**, điều hướng đủ 15 món qua các trang SQL/DOM/XDocument và smoke giao diện; sau đó dọn database thử, đối chiếu dữ liệu nghiệp vụ gốc. Kết quả ngày 17/12/2026: **21 kiểm tra luồng, 94 điều hướng và 35 smoke đều đạt**. Đây là các nhóm của lượt chạy riêng, có phạm vi giao nhau với các bộ trước; không cộng vào 162 ca như các chức năng mới.
+Công cụ tạo database `QLCafe_HoangVerify_<GUID>`, chạy hóa đơn **65.000đ → nhận 100.000đ → thừa 35.000đ**, điều hướng đủ 15 món qua các trang SQL/DOM/XDocument và smoke giao diện; sau đó dọn database thử, đối chiếu dữ liệu nghiệp vụ gốc. Kết quả mới nhất ngày 17/12/2026: **40 kiểm tra luồng, 94 điều hướng và 35 smoke đều đạt**. Đã bổ sung kiểm tra lọc ngày biên, đầu vào thanh toán sai, thao tác lặp và rollback khi chuyển bàn sai nhân viên. Đây là các nhóm của lượt chạy riêng, có phạm vi giao nhau với các bộ trước; không cộng vào 162 ca như các chức năng mới.
+
+[Đối chiếu Git với phân công phần Hoàng](docs/Hoang/RaSoatGit_20261217.md): đủ tệp mã nguồn được phân công trên `Nhat-Hoang`; ảnh giao diện và video minh chứng vẫn còn thiếu. Lượt rà soát này chỉ cập nhật nhánh `Nhat-Hoang` hiện có.
 
 Migration không xóa database. Dữ liệu nghiệp vụ được sao lưu trước nâng cấp và trước mỗi lần đồng bộ XML. Báo cáo doanh thu dùng ngày thu tiền; dữ liệu lịch sử dùng ngày lập ước tính có đánh dấu.
 

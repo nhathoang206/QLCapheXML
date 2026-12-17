@@ -22,16 +22,18 @@ Tệp đầu mối của Thắng/Tài được gọi qua giao diện hiện có.
 | Build ứng dụng Debug | 0 lỗi, 0 cảnh báo | `dotnet build QLCafeXML --no-restore` |
 | Build ứng dụng Release | 0 lỗi, 0 cảnh báo | `dotnet build QLCafeXML -c Release --no-restore` |
 | Cú pháp JavaScript | Đạt | `node --check QLCafeXML/wwwroot/js/site.js` |
-| ServingFlowVerification | 21 đạt, 0 lỗi | MVC + SQL thật trên database riêng, dọn database thử và đối chiếu dữ liệu gốc. |
+| ServingFlowVerification | 40 đạt, 0 lỗi | MVC + SQL thật trên database riêng, dọn database thử và đối chiếu dữ liệu gốc. |
 | Check-DrinkNavigation | 94 đạt, 0 lỗi | 15 món qua hai trang ở ba nguồn; nhóm, chi tiết, thứ tự giá và 404. |
 | Smoke-Http | 35 đạt, 0 lỗi | Render trang thật, biểu mẫu theo trạng thái hóa đơn, bản in, tài nguyên và CSRF. |
 
-Ba nhóm trong lượt kiểm tra riêng có 150 assertion đạt. Chúng có phạm vi giao nhau với các bộ 162 ca cũ; không cộng thành tổng chức năng độc lập mới. Bộ smoke HTTP không kiểm chứng hành vi JS hay bố cục trên màn hình.
+Ba nhóm trong lượt kiểm tra riêng có 169 assertion đạt. Chúng có phạm vi giao nhau với các bộ 162 ca cũ; không cộng thành tổng chức năng độc lập mới. Bộ smoke HTTP không kiểm chứng hành vi JS hay bố cục trên màn hình. Bộ MVC fixture cũng được chạy lại: 44 đạt, 0 lỗi.
 
-Lượt chạy đã xác minh: `artifacts/hoang-serving/35b69e68dd5844eb93619bab009910ce/`. Hai log script và `result.txt` nằm trong thư mục này; `receipt-65000.html` là HTML do XSLT thật tạo ra. Các tệp runtime và log nằm ngoài Git theo `.gitignore`. Cuối lượt chạy ghi `SERVING FLOW RESULT: 21 passed, 0 failed` và xác nhận database nghiệp vụ gốc giữ nguyên. XML chính cũng được so sánh byte trước/sau, không đổi.
+Lượt chạy mới nhất đã xác minh: `artifacts/hoang-serving/489a23dfb3e341b9b5c088a4b70ce501/`. Hai log script và `result.txt` nằm trong thư mục này; `receipt-65000.html` là HTML do XSLT thật tạo ra. Các tệp runtime và log nằm ngoài Git theo `.gitignore`. Cuối lượt chạy ghi `SERVING FLOW RESULT: 40 passed, 0 failed` và xác nhận database nghiệp vụ gốc giữ nguyên. XML chính cũng được so sánh byte trước/sau, không đổi.
 
 ## 3. Sửa lỗi kiểm thử thực tế
 
+- Rà soát Git theo yêu cầu chỉ dùng nhánh `Nhat-Hoang`: đủ 35 tệp được nêu cụ thể trong phân công, 31 tài nguyên menu và 60 tài nguyên thư viện. [Biên bản đối chiếu và kết quả mới](RaSoatGit_20261217.md) phân biệt phần mã đã có với ảnh/video còn thiếu.
+- Tái hiện HTTP 500 tại `/Invoices?to=9999-12-31`, sửa bộ lọc so sánh ngày trực tiếp để tránh vượt giới hạn `DateTime`. Bổ sung 19 kiểm tra: ngày cuối hỗ trợ, khoảng cùng ngày/ngày bắt đầu, ngày sai/đảo ngược; hóa đơn rỗng, bàn bận, số lượng/món sai, xóa hóa đơn mở; chuyển bàn sai nhân viên phải rollback cả hai bàn; tiền âm/lẻ/sai định dạng/quá lớn, phương thức sai, thanh toán lặp và sửa hóa đơn đã hủy. Các POST bị từ chối phải hiện lỗi và giữ nguyên snapshot sáu bảng nghiệp vụ thử.
 - Bổ sung kiểm tra tiền khách tại `InvoicesController.Finish`: thanh toán tiền mặt bỏ trống số tiền bị từ chối trước khi gọi service, giữ nguyên hóa đơn và bàn. Ô tiền khách có `required`; JS tắt yêu cầu này khi chọn Chuyển khoản. Bổ sung ba kiểm tra HTTP: mở bàn bận về đúng hóa đơn, bỏ trống tiền mặt bị chặn và Admin không xóa được hóa đơn đã thanh toán. API service cũ của các công cụ khác được giữ tương thích.
 
 - Script điều hướng cũ đòi 15 món trên trang đầu và chỉ kiểm tra thứ tự trong trang đó. Bản mới duyệt liên tiếp `Trang sau`, gộp danh sách, loại trùng liên kết chi tiết và kiểm tra thứ tự giá trên toàn bộ kết quả.

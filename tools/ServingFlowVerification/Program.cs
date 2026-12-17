@@ -152,12 +152,36 @@ try
         await Post("/Invoices/Line", new() { ["id"] = invoice, ["maMon"] = item, ["soLuong"] = quantity.ToString(), ["add"] = add.ToString() }, await Get("/Invoices/Detail/" + invoice));
     async Task Finish(string invoice, string method, string cash) =>
         await Post("/Invoices/Finish", new() { ["id"] = invoice, ["method"] = method, ["cash"] = cash }, await Get("/Invoices/Detail/" + invoice));
+    async Task RejectPost(string path, Dictionary<string, string> values, string pagePath, string expectedError, string label)
+    {
+        var unchanged = Snapshot(testSettings.ConnectionString);
+        var destination = await Post(path, values, await Get(pagePath));
+        var page = await Get(destination);
+        Assert(page.Contains("alert-danger") && page.Contains(expectedError) && Snapshot(testSettings.ConnectionString) == unchanged, label);
+    }
     var loginDestination = await Post("/Account/Login", new() { ["username"] = "admin", ["password"] = "12345" }, await Get("/Account/Login"));
     Assert(loginDestination == "/", "Real cookie login succeeds against migrated test SQL");
+    Assert((await Get("/Invoices?to=9999-12-31")).Contains("HD001"), "Invoice date filter accepts the last supported calendar day");
+    var seedDay = ((DateTime)Scalar("SELECT NgayLap FROM HoaDon WHERE MaHD=N'HD001'")).Date;
+    var dateText = seedDay.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    Assert((await Get($"/Invoices?q=HD001&from={dateText}&to={dateText}")).Contains("class=\"code-label\">HD001</span>"), "Same-day invoice filter includes the entire end date");
+    var nextDay = seedDay.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    Assert(!(await Get($"/Invoices?q=HD001&from={nextDay}")).Contains("class=\"code-label\">HD001</span>"), "Invoice date filter excludes dates before its start");
+    foreach (var invalidRange in new[] { "from=invalid", "from=2026-12-18&to=2026-12-17" })
+    {
+        using var response = await client.GetAsync("/Invoices?" + invalidRange);
+        Assert(response.StatusCode == HttpStatusCode.BadRequest, "Invalid date filter is rejected: " + invalidRange);
+    }
     var invoice = await Create("B001");
+    await RejectPost("/Invoices/Finish", new() { ["id"] = invoice, ["cash"] = "100000" }, "/Invoices/Detail/" + invoice, "tổng tiền lớn hơn 0", "An empty invoice cannot be paid or release its table");
+    await RejectPost("/Invoices/Create", new() { ["maBan"] = "B001", ["maNV"] = "NV001" }, "/Invoices/Tables", "Bàn đang có khách", "Opening a busy table cannot create a second invoice");
     await Line(invoice, "M001", 2);
     await Line(invoice, "M002", 1);
     Assert((decimal)Scalar($"SELECT TongTien FROM HoaDon WHERE MaHD=N'{invoice}'") == 65000m, "Two black coffees plus one milk coffee total 65,000");
+    foreach (var quantity in new[] { "0", "10001" })
+        await RejectPost("/Invoices/Line", new() { ["id"] = invoice, ["maMon"] = "M001", ["soLuong"] = quantity }, "/Invoices/Detail/" + invoice, "Số lượng phải", "Invalid quantity preserves the invoice: " + quantity);
+    await RejectPost("/Invoices/Line", new() { ["id"] = invoice, ["maMon"] = "NOITEM", ["soLuong"] = "1" }, "/Invoices/Detail/" + invoice, "Món không tồn tại", "An unknown menu item cannot alter the invoice");
+    await RejectPost("/Invoices/Delete", new() { ["id"] = invoice }, "/Invoices/Detail/" + invoice, "Chỉ được xóa hóa đơn đã hủy", "Even Admin cannot delete an open invoice");
     using (var forTable = await client.GetAsync("/Invoices/ForTable/B001"))
         Assert(forTable.StatusCode == HttpStatusCode.Redirect && forTable.Headers.Location?.ToString() == "/Invoices/Detail/" + invoice, "A busy table opens its existing invoice");
     await Line(invoice, "M001", 3);
@@ -168,6 +192,10 @@ try
     await Line(invoice, "M002", 1, true);
     await Post("/Invoices/Header", new() { ["id"] = invoice, ["maBan"] = "B002", ["maNV"] = "NV002" }, await Get("/Invoices/Detail/" + invoice));
     Assert((int)Scalar($"SELECT COUNT(*) FROM HoaDon h JOIN Ban b ON b.MaBan=h.MaBan WHERE h.MaHD=N'{invoice}' AND h.MaBan=N'B002' AND h.MaNV=N'NV002' AND b.TrangThai=N'Có khách'") == 1 && (string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B001'") == "Trống", "Moving the bill updates both tables and the employee");
+    await RejectPost("/Invoices/Header", new() { ["id"] = invoice, ["maBan"] = "B003", ["maNV"] = "BADNV" }, "/Invoices/Detail/" + invoice, "khóa ngoại không hợp lệ", "An invalid employee rolls back the move and both table states");
+    foreach (var cash in new[] { "-1", "100000.5", "invalid", "1000000000000000000" })
+        await RejectPost("/Invoices/Finish", new() { ["id"] = invoice, ["method"] = "Tiền mặt", ["cash"] = cash }, "/Invoices/Detail/" + invoice, "không hợp lệ", "Invalid cash preserves the invoice and busy table: " + cash);
+    await RejectPost("/Invoices/Finish", new() { ["id"] = invoice, ["method"] = "Thẻ", ["cash"] = "100000" }, "/Invoices/Detail/" + invoice, "Phương thức thanh toán không hợp lệ", "An unknown payment method cannot settle the invoice");
     await Finish(invoice, "Tiền mặt", "");
     Assert((string)Scalar($"SELECT TrangThai FROM HoaDon WHERE MaHD=N'{invoice}'") == "Chưa thanh toán" && (await Get("/Invoices/Detail/" + invoice)).Contains("Vui lòng nhập tiền khách đưa"), "Empty cash input cannot silently settle the bill for the exact total");
     await Finish(invoice, "Tiền mặt", "64000");
@@ -175,6 +203,7 @@ try
     await Finish(invoice, "Tiền mặt", "100000");
     Assert((int)Scalar($"SELECT COUNT(*) FROM HoaDon WHERE MaHD=N'{invoice}' AND TrangThai=N'Đã thanh toán' AND TongTien=65000 AND TienKhachDua=100000 AND TienKhachDua-TongTien=35000 AND PhuongThucThanhToan=N'Tiền mặt' AND NgayThanhToan>=NgayLap AND NgayThanhToanUocTinh=0") == 1, "Cash payment stores 100,000 received and 35,000 change with actual payment time");
     Assert((string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B002'") == "Trống", "Payment releases the table");
+    await RejectPost("/Invoices/Finish", new() { ["id"] = invoice, ["cash"] = "100000" }, "/Invoices/Detail/" + invoice, "Chỉ được thay đổi hóa đơn chưa thanh toán", "Resubmitting payment cannot change the payment record");
     await Line(invoice, "M001", 4);
     Assert((decimal)Scalar($"SELECT TongTien FROM HoaDon WHERE MaHD=N'{invoice}'") == 65000m, "Paid invoice rejects further edits");
     await Post("/Invoices/Delete", new() { ["id"] = invoice }, await Get("/Invoices/Detail/" + invoice));
@@ -190,6 +219,7 @@ try
     var cancelled = await Create("B004");
     await Post("/Invoices/Finish", new() { ["id"] = cancelled, ["cancel"] = "true" }, await Get("/Invoices/Detail/" + cancelled));
     Assert((string)Scalar($"SELECT TrangThai FROM HoaDon WHERE MaHD=N'{cancelled}'") == "Đã hủy" && (string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B004'") == "Trống", "Cancellation releases the table");
+    await RejectPost("/Invoices/Line", new() { ["id"] = cancelled, ["maMon"] = "M001", ["soLuong"] = "1" }, "/Invoices/Detail/" + cancelled, "Chỉ được thay đổi hóa đơn chưa thanh toán", "A cancelled invoice rejects further edits");
     await Post("/Invoices/Delete", new() { ["id"] = cancelled }, await Get("/Invoices/Detail/" + cancelled));
     Assert((int)Scalar($"SELECT COUNT(*) FROM HoaDon WHERE MaHD=N'{cancelled}'") == 0, "Admin can delete a cancelled test invoice");
     var openInvoice = await Create("B001");
