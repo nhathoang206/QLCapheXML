@@ -8,7 +8,7 @@ Kết nối SQL được giữ trong **QLCafeXML/appsettings.Local.json**, khôn
 
 Chi tiết chức năng, migration, bản sao lưu và kiểm thử: [docs/NangCapV2.md](docs/NangCapV2.md).
 
-Làm việc nhóm trên GitHub: [hướng dẫn clone, nhánh cá nhân và Pull Request](docs/HuongDanGitNhom.md).
+Nhánh tích hợp của kho chung hiện là **main**; nhánh làm việc của Hoàng là **Nhat-Hoang**. [Hướng dẫn chạy trên máy mới](docs/Hoang/HuongDanChay.md). [Bàn giao phần Nhật Hoàng và quy trình Pull Request](docs/Hoang/BanGiaoNhatHoang.md).
 
 Kết quả mới ngày 17/12/2026: **162 ca phân biệt đều đạt** (66 XML, 44 MVC fixture, 52 SQL thật); bộ SQL đạt ở cả Debug và Release. [Chi tiết fixture Admin](docs/KiemThuFixtureAdmin_20261217.md). [Hướng dẫn ôn bảo vệ](docs/HuongDanBaoVe.md).
 
@@ -32,6 +32,14 @@ Kiểm tra SQL trên database tạm khi SQL Server sẵn sàng:
 ```powershell
 dotnet run --project tools/UpgradeVerification
 ```
+
+Kiểm tra riêng luồng phục vụ và giao diện của Hoàng trên Windows, cần SQL Server có quyền tạo/xóa database thử:
+
+```powershell
+dotnet run --project tools/ServingFlowVerification
+```
+
+Công cụ tạo database `QLCafe_HoangVerify_<GUID>`, chạy hóa đơn **65.000đ → nhận 100.000đ → thừa 35.000đ**, điều hướng đủ 15 món qua các trang SQL/DOM/XDocument và smoke giao diện; sau đó dọn database thử, đối chiếu dữ liệu nghiệp vụ gốc. Kết quả ngày 17/12/2026: **18 kiểm tra luồng, 94 điều hướng và 35 smoke đều đạt**. Đây là các nhóm của lượt chạy riêng, có phạm vi giao nhau với các bộ trước; không cộng vào 162 ca như các chức năng mới.
 
 Migration không xóa database. Dữ liệu nghiệp vụ được sao lưu trước nâng cấp và trước mỗi lần đồng bộ XML. Báo cáo doanh thu dùng ngày thu tiền; dữ liệu lịch sử dùng ngày lập ước tính có đánh dấu.
 
