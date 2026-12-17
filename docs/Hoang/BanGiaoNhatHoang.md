@@ -22,15 +22,17 @@ Tệp đầu mối của Thắng/Tài được gọi qua giao diện hiện có.
 | Build ứng dụng Debug | 0 lỗi, 0 cảnh báo | `dotnet build QLCafeXML --no-restore` |
 | Build ứng dụng Release | 0 lỗi, 0 cảnh báo | `dotnet build QLCafeXML -c Release --no-restore` |
 | Cú pháp JavaScript | Đạt | `node --check QLCafeXML/wwwroot/js/site.js` |
-| ServingFlowVerification | 18 đạt, 0 lỗi | MVC + SQL thật trên database riêng, dọn database thử và đối chiếu dữ liệu gốc. |
+| ServingFlowVerification | 21 đạt, 0 lỗi | MVC + SQL thật trên database riêng, dọn database thử và đối chiếu dữ liệu gốc. |
 | Check-DrinkNavigation | 94 đạt, 0 lỗi | 15 món qua hai trang ở ba nguồn; nhóm, chi tiết, thứ tự giá và 404. |
 | Smoke-Http | 35 đạt, 0 lỗi | Render trang thật, biểu mẫu theo trạng thái hóa đơn, bản in, tài nguyên và CSRF. |
 
-Ba nhóm trong lượt kiểm tra riêng có 147 assertion đạt. Chúng có phạm vi giao nhau với các bộ 162 ca cũ; không cộng thành tổng chức năng độc lập mới. Bộ smoke HTTP không kiểm chứng hành vi JS hay bố cục trên màn hình.
+Ba nhóm trong lượt kiểm tra riêng có 150 assertion đạt. Chúng có phạm vi giao nhau với các bộ 162 ca cũ; không cộng thành tổng chức năng độc lập mới. Bộ smoke HTTP không kiểm chứng hành vi JS hay bố cục trên màn hình.
 
-Lượt chạy đã xác minh: `artifacts/hoang-serving/db69beb1b7884a11a304a6c2a339e3c3/`. Hai log script và `result.txt` nằm trong thư mục này; `receipt-65000.html` là HTML do XSLT thật tạo ra. Các tệp runtime và log nằm ngoài Git theo `.gitignore`. Cuối lượt chạy ghi `SERVING FLOW RESULT: 18 passed, 0 failed` và xác nhận database nghiệp vụ gốc giữ nguyên. XML chính cũng được so sánh byte trước/sau, không đổi.
+Lượt chạy đã xác minh: `artifacts/hoang-serving/35b69e68dd5844eb93619bab009910ce/`. Hai log script và `result.txt` nằm trong thư mục này; `receipt-65000.html` là HTML do XSLT thật tạo ra. Các tệp runtime và log nằm ngoài Git theo `.gitignore`. Cuối lượt chạy ghi `SERVING FLOW RESULT: 21 passed, 0 failed` và xác nhận database nghiệp vụ gốc giữ nguyên. XML chính cũng được so sánh byte trước/sau, không đổi.
 
 ## 3. Sửa lỗi kiểm thử thực tế
+
+- Bổ sung kiểm tra tiền khách tại `InvoicesController.Finish`: thanh toán tiền mặt bỏ trống số tiền bị từ chối trước khi gọi service, giữ nguyên hóa đơn và bàn. Ô tiền khách có `required`; JS tắt yêu cầu này khi chọn Chuyển khoản. Bổ sung ba kiểm tra HTTP: mở bàn bận về đúng hóa đơn, bỏ trống tiền mặt bị chặn và Admin không xóa được hóa đơn đã thanh toán. API service cũ của các công cụ khác được giữ tương thích.
 
 - Script điều hướng cũ đòi 15 món trên trang đầu và chỉ kiểm tra thứ tự trong trang đó. Bản mới duyệt liên tiếp `Trang sau`, gộp danh sách, loại trùng liên kết chi tiết và kiểm tra thứ tự giá trên toàn bộ kết quả.
 - Smoke cũ giả định một host fixture không có trong dự án, gọi `/VerificationPages/*` và chưa đăng nhập vào session dùng để đọc trang. Bản mới đăng nhập một ứng dụng MVC thật, kiểm tra trang phục vụ/hóa đơn/catalog và tài nguyên giao diện; bỏ thao tác ghi dữ liệu XML khỏi smoke của Hoàng.

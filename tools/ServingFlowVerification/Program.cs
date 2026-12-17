@@ -158,6 +158,8 @@ try
     await Line(invoice, "M001", 2);
     await Line(invoice, "M002", 1);
     Assert((decimal)Scalar($"SELECT TongTien FROM HoaDon WHERE MaHD=N'{invoice}'") == 65000m, "Two black coffees plus one milk coffee total 65,000");
+    using (var forTable = await client.GetAsync("/Invoices/ForTable/B001"))
+        Assert(forTable.StatusCode == HttpStatusCode.Redirect && forTable.Headers.Location?.ToString() == "/Invoices/Detail/" + invoice, "A busy table opens its existing invoice");
     await Line(invoice, "M001", 3);
     Assert((decimal)Scalar($"SELECT TongTien FROM HoaDon WHERE MaHD=N'{invoice}'") == 85000m, "Editing quantity recalculates the total");
     await Line(invoice, "M001", 2);
@@ -166,6 +168,8 @@ try
     await Line(invoice, "M002", 1, true);
     await Post("/Invoices/Header", new() { ["id"] = invoice, ["maBan"] = "B002", ["maNV"] = "NV002" }, await Get("/Invoices/Detail/" + invoice));
     Assert((int)Scalar($"SELECT COUNT(*) FROM HoaDon h JOIN Ban b ON b.MaBan=h.MaBan WHERE h.MaHD=N'{invoice}' AND h.MaBan=N'B002' AND h.MaNV=N'NV002' AND b.TrangThai=N'Có khách'") == 1 && (string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B001'") == "Trống", "Moving the bill updates both tables and the employee");
+    await Finish(invoice, "Tiền mặt", "");
+    Assert((string)Scalar($"SELECT TrangThai FROM HoaDon WHERE MaHD=N'{invoice}'") == "Chưa thanh toán" && (await Get("/Invoices/Detail/" + invoice)).Contains("Vui lòng nhập tiền khách đưa"), "Empty cash input cannot silently settle the bill for the exact total");
     await Finish(invoice, "Tiền mặt", "64000");
     Assert((string)Scalar($"SELECT TrangThai FROM HoaDon WHERE MaHD=N'{invoice}'") == "Chưa thanh toán" && (string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B002'") == "Có khách" && (await Get("/Invoices/Detail/" + invoice)).Contains("chưa đủ"), "Insufficient cash is rejected without closing the bill or table");
     await Finish(invoice, "Tiền mặt", "100000");
@@ -173,6 +177,8 @@ try
     Assert((string)Scalar("SELECT TrangThai FROM Ban WHERE MaBan=N'B002'") == "Trống", "Payment releases the table");
     await Line(invoice, "M001", 4);
     Assert((decimal)Scalar($"SELECT TongTien FROM HoaDon WHERE MaHD=N'{invoice}'") == 65000m, "Paid invoice rejects further edits");
+    await Post("/Invoices/Delete", new() { ["id"] = invoice }, await Get("/Invoices/Detail/" + invoice));
+    Assert((int)Scalar($"SELECT COUNT(*) FROM HoaDon WHERE MaHD=N'{invoice}' AND TrangThai=N'Đã thanh toán' AND TongTien=65000") == 1, "Even Admin cannot delete a paid invoice");
     var receipt = await Get("/Invoices/Receipt/" + invoice);
     Assert(receipt.Contains(invoice) && receipt.Contains("65,000") && receipt.Contains("100,000") && receipt.Contains("35,000"), "XSLT receipt shows the live SQL bill, cash and change");
     Assert(!File.ReadAllText(Path.Combine(runRoot, "XMLData", "QLCAFE.xml")).Contains(invoice), "Printing the new bill does not require an XML export");
